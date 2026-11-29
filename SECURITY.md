@@ -1,0 +1,3 @@
+# Security and limitations
+
+Experimental local software. No authentication, encryption, privilege separation, sandbox, remote execution or identity attestation. A user with write access to the SQLite file can rewrite evidence and approvals; hashes are integrity checks, not an external trust anchor. The tool cannot determine whether a report is correct or a reviewer independent. Never input confidential, regulated or personal data into a shared run. Restrict database file permissions and do not commit it. Treat prompts and artefacts as untrusted. Do not use in production clinical or safety-critical control. Report vulnerabilities privately to the repository owner; do not post secrets in issues.

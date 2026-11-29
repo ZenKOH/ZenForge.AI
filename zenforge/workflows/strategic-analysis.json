@@ -1,0 +1,54 @@
+{
+  "id": "strategic-analysis",
+  "stages": [
+    {
+      "id": "problem",
+      "skill": "intent-discovery",
+      "criteria": [
+        "brief"
+      ]
+    },
+    {
+      "id": "sources",
+      "skill": "literature-review",
+      "criteria": [
+        "sources"
+      ]
+    },
+    {
+      "id": "autopsy",
+      "skill": "strategic-autopsy",
+      "criteria": [
+        "thesis"
+      ]
+    },
+    {
+      "id": "challenge",
+      "skill": "adversarial-review",
+      "criteria": [
+        "counterarguments"
+      ]
+    },
+    {
+      "id": "scenarios",
+      "skill": "first-principles-analysis",
+      "criteria": [
+        "scenarios"
+      ]
+    },
+    {
+      "id": "verify",
+      "skill": "evidence-verification",
+      "criteria": [
+        "claim-matrix"
+      ]
+    },
+    {
+      "id": "decision",
+      "skill": "project-continuity",
+      "criteria": [
+        "decision-record"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zenforge-ai"
+version = "0.1.0"
+description = "Local evidence-backed agent workflow coordinator"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+zenforge = "zenforge.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["zenforge*"]
+
+[tool.setuptools.package-data]
+zenforge = ["skills/*/SKILL.md", "workflows/*.json"]

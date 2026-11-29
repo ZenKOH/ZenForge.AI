@@ -1,0 +1,54 @@
+{
+  "id": "robotics-assurance",
+  "stages": [
+    {
+      "id": "definition",
+      "skill": "intent-discovery",
+      "criteria": [
+        "system-definition"
+      ]
+    },
+    {
+      "id": "hazards",
+      "skill": "security-review",
+      "criteria": [
+        "hazard-register"
+      ]
+    },
+    {
+      "id": "criteria",
+      "skill": "experiment-design",
+      "criteria": [
+        "acceptance-criteria"
+      ]
+    },
+    {
+      "id": "simulation",
+      "skill": "test-driven-development",
+      "criteria": [
+        "simulation-results"
+      ]
+    },
+    {
+      "id": "challenge",
+      "skill": "adversarial-review",
+      "criteria": [
+        "adversarial-results"
+      ]
+    },
+    {
+      "id": "review",
+      "skill": "evidence-verification",
+      "criteria": [
+        "assurance-review"
+      ]
+    },
+    {
+      "id": "approval",
+      "skill": "authority-verification",
+      "criteria": [
+        "approval-record"
+      ]
+    }
+  ]
+}
