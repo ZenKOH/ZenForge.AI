@@ -6,6 +6,8 @@ import base64
 import binascii
 import hashlib
 import json
+import os
+import stat
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -24,6 +26,31 @@ def canonical(value):
                       allow_nan=False).encode("utf-8")
 
 
+def strict_json(text):
+    def pairs(items):
+        obj = {}
+        for k, v in items:
+            if k in obj:
+                raise GateError("duplicate JSON key: " + k)
+            obj[k] = v
+        return obj
+    def constant(value):
+        raise GateError("non-finite JSON constant")
+    return json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+
+
+def read_evidence(path):
+    # Open first, then inspect the actual descriptor. Nonblocking prevents FIFO hangs.
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise GateError("evidence must be a regular file")
+        data = f.read(MAX_EVIDENCE + 1)
+    if not 0 < len(data) <= MAX_EVIDENCE:
+        raise GateError("invalid evidence size")
+    return data
+
+
 def hash_value(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
@@ -37,6 +64,8 @@ def freeze(name, definition=None):
     d = workflow(name) if definition is None else definition
     if not isinstance(d, dict) or not isinstance(d.get("stages"), list):
         raise GateError("invalid definition")
+    if set(d) not in ({"stages"}, {"id", "stages"}) or ("id" in d and d["id"] != name):
+        raise GateError("definition id or fields mismatch")
     stages = []
     for s in d["stages"]:
         if not isinstance(s, dict):
@@ -242,7 +271,7 @@ class IntegrityEngine:
 
     def _load(self, db, run, checkpoint=None):
         rows = db.execute("SELECT rev,event FROM journal WHERE run=? ORDER BY rev", (run,)).fetchall()
-        events = [json.loads(row[1]) for row in rows]
+        events = [strict_json(row[1]) for row in rows]
         p = replay(events, checkpoint)
         if p.run != run or any(row[0] != e["rev"] for row, e in zip(rows, events)):
             raise GateError("journal index mismatch")
@@ -288,12 +317,7 @@ class IntegrityEngine:
 
     def record(self, run, rev, sid, criterion, path, actor, result, checkpoint=None):
         path = Path(path)
-        if not path.is_file():
-            raise GateError("evidence must be a regular file")
-        with path.open("rb") as f:
-            data = f.read(MAX_EVIDENCE + 1)
-        if not 0 < len(data) <= MAX_EVIDENCE:
-            raise GateError("invalid evidence size")
+        data = read_evidence(path)
         return self._change(run, rev, "evidence", sid, actor, {
             "criterion": criterion, "filename": path.name, "result": result,
             "data": base64.b64encode(data).decode(), "sha256": hashlib.sha256(data).hexdigest()}, checkpoint)

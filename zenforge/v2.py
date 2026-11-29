@@ -5,12 +5,12 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from .integrity import IntegrityEngine, replay, SCHEMA
+from .integrity import IntegrityEngine, replay, SCHEMA, strict_json
 from .engine import GateError
 
 
 def read(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return strict_json(Path(path).read_text(encoding="utf-8"))
 
 
 def main(argv=None):
@@ -47,9 +47,11 @@ def main(argv=None):
     a = p.parse_args(argv)
     try:
         cp = read(a.checkpoint) if a.checkpoint else None
+        if a.cmd == "init" and cp is not None:
+            raise GateError("checkpoint not applicable to init")
         if a.cmd == "verify":
             b = read(a.bundle)
-            if not isinstance(b, dict) or set(b) != {"schema", "events"} or b["schema"] != SCHEMA:
+            if not isinstance(b, dict) or set(b) != {"schema", "events"} or type(b["schema"]) is not int or b["schema"] != SCHEMA:
                 raise GateError("invalid bundle")
             state = replay(b["events"], cp).status()
             out = {"status": state, "checkpoint_coverage": "full" if cp and cp["revision"] == state["revision"] else "prefix" if cp else "none"}
