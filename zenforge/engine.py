@@ -103,23 +103,26 @@ class Engine:
             "SELECT * FROM evidence WHERE run_id=? AND stage=? AND criterion=? ORDER BY id DESC LIMIT 1",
             (run_id, index, criterion)).fetchone()
 
+    def _status(self, db, run_id):
+        row, stages = self._run(db, run_id)
+        index = row["stage"]
+        current = stages[index] if index < len(stages) else None
+        criteria = {}
+        if current:
+            for c in current["criteria"]:
+                e = self._latest(db, run_id, index, c)
+                criteria[c] = ("missing" if e is None else
+                               "corrupt" if digest(e["content"]) != e["sha256"]
+                               else e["result"])
+        return {"id": run_id, "objective": row["objective"],
+                "workflow": json.loads(row["definition"])["id"],
+                "completed_stages": index, "total_stages": len(stages),
+                "current": current, "criteria": criteria, "complete": current is None}
+
     def status(self, run_id):
         with self.connect() as db:
             db.execute("BEGIN")
-            row, stages = self._run(db, run_id)
-            index = row["stage"]
-            current = stages[index] if index < len(stages) else None
-            criteria = {}
-            if current:
-                for c in current["criteria"]:
-                    e = self._latest(db, run_id, index, c)
-                    criteria[c] = ("missing" if e is None else
-                                   "corrupt" if digest(e["content"]) != e["sha256"]
-                                   else e["result"])
-            return {"id": run_id, "objective": row["objective"],
-                    "workflow": json.loads(row["definition"])["id"],
-                    "completed_stages": index, "total_stages": len(stages),
-                    "current": current, "criteria": criteria, "complete": current is None}
+            return self._status(db, run_id)
 
     def record(self, run_id, expected_stage, criterion, path, actor, result):
         actor = nonempty(actor, "actor")
@@ -157,7 +160,7 @@ class Engine:
             db.execute("INSERT INTO approvals(run_id,stage,actor,evidence_ids,created) VALUES (?,?,?,?,?)",
                        (run_id, row["stage"], actor, json.dumps(ids), timestamp()))
             db.execute("UPDATE runs SET stage=stage+1 WHERE id=?", (run_id,))
-        return self.status(run_id)
+            return self._status(db, run_id)
 
     def history(self, run_id):
         with self.connect() as db:

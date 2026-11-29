@@ -130,6 +130,30 @@ class EngineTests(unittest.TestCase):
             with self.assertRaises(GateError):
                 self.eng.advance(run, stage["id"], "owner", True)
 
+    def test_completed_run_rejects_evidence(self):
+        for _ in range(7):
+            stage = self.eng.status(self.run)["current"]
+            for c in stage["criteria"]:
+                self.eng.record(self.run, stage["id"], c, self.file, "reviewer", "pass")
+            self.eng.advance(self.run, stage["id"], "owner", True)
+        with self.assertRaises(GateError):
+            self.eng.record(self.run, stage["id"], stage["criteria"][0], self.file, "reviewer", "pass")
+
+    def test_multicriterion_requires_all(self):
+        for _ in range(3):
+            stage = self.eng.status(self.run)["current"]
+            for c in stage["criteria"]:
+                self.eng.record(self.run, stage["id"], c, self.file, "reviewer", "pass")
+            self.eng.advance(self.run, stage["id"], "owner", True)
+        stage = self.eng.status(self.run)["current"]
+        first = self.eng.record(self.run, stage["id"], stage["criteria"][0], self.file, "reviewer", "pass")
+        with self.assertRaises(GateError):
+            self.eng.advance(self.run, stage["id"], "owner", True)
+        second = self.eng.record(self.run, stage["id"], stage["criteria"][1], self.file, "reviewer", "pass")
+        result = self.eng.advance(self.run, stage["id"], "owner", True)
+        self.assertEqual(result["completed_stages"], 4)
+        self.assertEqual(self.eng.history(self.run)["approvals"][-1]["evidence_ids"], [first, second])
+
     def test_cli(self):
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(main(["--db", str(self.db), "status", self.run]), 0)
