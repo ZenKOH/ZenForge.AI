@@ -333,9 +333,9 @@ class IntegrityEngine:
                 self._insert(db, e)
         return p.status()
 
-    def prompt(self, run, sid):
+    def prompt(self, run, sid, checkpoint=None):
         with self.transaction() as db:
-            p = self._load(db, run)
+            p = self._load(db, run, checkpoint)
             if not p.ready(sid):
                 raise GateError("stage not ready")
             s = p.stages[sid]

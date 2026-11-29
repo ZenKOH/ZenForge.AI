@@ -121,6 +121,12 @@ class IntegrityTests(unittest.TestCase):
             self.assertEqual(recovered.prompt(self.run, "a"), prompt)
             self.assertEqual(recovered.status(self.run), self.status())
 
+    def test_prompt_checks_checkpoint_in_same_read(self):
+        other = self.eng.start("diamond", "Other", diamond())["run"]
+        with self.assertRaises(GateError):
+            self.eng.prompt(self.run, "a", self.eng.checkpoint(other))
+        self.assertIn("Objective: Test", self.eng.prompt(self.run, "a", self.eng.checkpoint(self.run)))
+
     def test_zf07_anchor_attacks(self):
         self.rec("a")
         self.rec("a", "y")

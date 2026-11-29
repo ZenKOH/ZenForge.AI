@@ -67,9 +67,7 @@ def main(argv=None):
                 state = e.status(a.run, cp)
                 out = {k: state[k] for k in ("run", "revision", "head")}
             elif a.cmd == "prompt":
-                # No mutation; prompt is frozen at start.
-                e.status(a.run, cp)
-                out = e.prompt(a.run, a.stage)
+                out = e.prompt(a.run, a.stage, cp)
             elif a.cmd == "record":
                 out = e.record(a.run, a.revision, a.stage, a.criterion, a.file, a.actor, a.result, cp)
             elif a.cmd == "approve":
