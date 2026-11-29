@@ -1,1 +1,52 @@
 # ZenForge.AI
+
+**Agentic Development & Assurance Framework — v0.1 (experimental)**
+
+Turn human intent into reviewable, evidence-backed work. ZenForge is a local, model-independent workflow coordinator and portable skill library, inspired by [obra/superpowers](https://github.com/obra/superpowers). It is not an autonomous coding agent or a safety certification system.
+
+## Quick start (Python 3.10+, no runtime dependencies)
+
+Run from the repository root, or install with `python -m pip install .`.
+
+```sh
+python -m zenforge skills
+python -m zenforge workflows
+python -m zenforge init software-development "Build a small application"
+```
+
+Copy the run ID printed by init into the following commands. Replace RUN_ID, and create your own real evidence file (e.g. a reviewed specification).
+
+```sh
+python -m zenforge status RUN_ID
+python -m zenforge prompt RUN_ID
+python -m zenforge evidence RUN_ID brief reviewed-spec.md --stage intent --actor reviewer --result pass
+python -m zenforge advance RUN_ID --stage intent --actor owner --approve
+python -m zenforge history RUN_ID
+```
+
+The prompt command renders the current skill instructions for use in your preferred agent. Evidence registration stores a byte snapshot and SHA-256 digest. The coordinator rejects advancement unless every criterion in the current stage has a latest passing record with intact bytes and an explicit approval flag. Failed records remain in history. The workflow definition is frozen at run creation. Local state defaults to `.zenforge/state.sqlite3`; set `--db PATH` before the subcommand to override it.
+
+## Included
+
+- 20 original portable SKILL.md playbooks, with workflow routing.
+- Four seven-stage workflows: software development, scientific research, strategic analysis, robotics assurance.
+- SQLite transactional state, append-only-by-API evidence and approval history, content hashes, criterion-level pass/fail records.
+- CLI for listing skills/workflows, creating runs, rendering instructions, recording evidence, approving advancement and inspecting history.
+- Standard-library unit tests and GitHub Actions CI configuration.
+- No network calls, automatic tool execution, model API keys, or automatic GitHub changes at runtime.
+
+## Boundaries
+
+Passing evidence is an operator assertion, not proof of truth. Actor labels and approval flags are not identity authentication or cryptographic signatures. The local database is not tamper-proof; hashes detect inconsistency, not malicious rewriting by an administrator. Reviewers must independently inspect artefacts. Do not register secrets or patient data; snapshots are stored unencrypted locally. No clinical or physical safety claim is made. Do not use for autonomous device control.
+
+See [architecture](docs/architecture.md), [acceptance criteria](docs/acceptance.md), [security](SECURITY.md) and [roadmap](docs/roadmap.md).
+
+## Tests
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+## Provenance
+
+Original implementation; architectural inspiration from Superpowers (MIT, Jesse Vincent). No upstream source copied. See [NOTICE](NOTICE.md). Licence for ZenForge itself is intentionally deferred to the owner; no open-source grant is implied by public visibility.

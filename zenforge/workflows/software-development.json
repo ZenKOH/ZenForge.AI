@@ -1,0 +1,55 @@
+{
+  "id": "software-development",
+  "stages": [
+    {
+      "id": "intent",
+      "skill": "intent-discovery",
+      "criteria": [
+        "brief"
+      ]
+    },
+    {
+      "id": "design",
+      "skill": "architecture-design",
+      "criteria": [
+        "architecture"
+      ]
+    },
+    {
+      "id": "plan",
+      "skill": "implementation-planning",
+      "criteria": [
+        "plan"
+      ]
+    },
+    {
+      "id": "build",
+      "skill": "test-driven-development",
+      "criteria": [
+        "test-log",
+        "implementation"
+      ]
+    },
+    {
+      "id": "review",
+      "skill": "code-review",
+      "criteria": [
+        "review"
+      ]
+    },
+    {
+      "id": "verify",
+      "skill": "evidence-verification",
+      "criteria": [
+        "verification"
+      ]
+    },
+    {
+      "id": "release",
+      "skill": "release-assurance",
+      "criteria": [
+        "release-checklist"
+      ]
+    }
+  ]
+}

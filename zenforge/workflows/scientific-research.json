@@ -1,0 +1,55 @@
+{
+  "id": "scientific-research",
+  "stages": [
+    {
+      "id": "question",
+      "skill": "intent-discovery",
+      "criteria": [
+        "question"
+      ]
+    },
+    {
+      "id": "literature",
+      "skill": "literature-review",
+      "criteria": [
+        "sources"
+      ]
+    },
+    {
+      "id": "hypothesis",
+      "skill": "hypothesis-generation",
+      "criteria": [
+        "hypothesis"
+      ]
+    },
+    {
+      "id": "protocol",
+      "skill": "experiment-design",
+      "criteria": [
+        "protocol"
+      ]
+    },
+    {
+      "id": "experiment",
+      "skill": "negative-result-preservation",
+      "criteria": [
+        "results",
+        "negative-results"
+      ]
+    },
+    {
+      "id": "reproduce",
+      "skill": "reproducibility-audit",
+      "criteria": [
+        "reproduction"
+      ]
+    },
+    {
+      "id": "review",
+      "skill": "adversarial-review",
+      "criteria": [
+        "review"
+      ]
+    }
+  ]
+}
