@@ -1,8 +1,12 @@
 # ZenForge.AI
 
-**Agentic Development & Assurance Framework — v0.2 (experimental)**
+**Agentic Development & Assurance Framework — v0.3 (experimental)**
 
 Turn human intent into reviewable, evidence-backed work. ZenForge is a local, model-independent workflow coordinator and portable skill library, inspired by [obra/superpowers](https://github.com/obra/superpowers). It is not an autonomous coding agent or a safety certification system.
+
+## v0.3 — Authenticated Authority & Independent Trust
+
+Opt-in experimental signed-command authority and witness API. Install with `python -m pip install '.[authority]'`, then `python -m zenforge.v3 demo` for an isolated local-receipt demonstration. No external execution. See [guide](docs/v0.3.md) and [frozen protocol](docs/v0.3-protocol.md).
 
 ## v0.2 — Evidence, Continuity & Execution Integrity
 
