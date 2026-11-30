@@ -4,6 +4,10 @@
 
 Turn human intent into reviewable, evidence-backed work. ZenForge is a local, model-independent workflow coordinator and portable skill library, inspired by [obra/superpowers](https://github.com/obra/superpowers). It is not an autonomous coding agent or a safety certification system.
 
+## v0.9 — Evidence Utility & Capability-Aware Governance
+
+Frozen calibration/evaluation split, evidence utility, matched local model routing, signed selective acceptance. See [protocol](docs/v0.9-protocol.md).
+
 ## v0.8 — Productive Assurance & Counterfactual Verification
 
 Frozen non-degenerate reviewer calibration, counterfactual Docker oracles, bounded matched repair across 0.5B/1.5B local coders. See [protocol](docs/v0.8-protocol.md) and [guide](docs/v0.8.md). No paid API or external effects.
