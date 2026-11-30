@@ -235,9 +235,12 @@ class Sink:
 
     def lookup(self,iid,digest):
         with transaction(self.path) as db:
-            row=db.execute("SELECT receipt FROM effects WHERE key=?",(effect_key(self.cfg,iid),)).fetchone()
+            row=db.execute("SELECT receipt,proposal FROM effects WHERE key=?",(effect_key(self.cfg,iid),)).fetchone()
             if row:
-                r=strict_json(row[0]); verify_effect(self.cfg,r,iid,digest); return r
+                r=strict_json(row[0]); verify_effect(self.cfg,r,iid,digest)
+                if proposal(strict_json(row[1]))!=digest:
+                    raise GateError("stored effect payload mismatch")
+                return r
         return None
 
     def perform(self,cap,fault=None):
@@ -249,7 +252,10 @@ class Sink:
         with transaction(self.path,True) as db:
             old=db.execute("SELECT receipt FROM effects WHERE key=?",(b["key"],)).fetchone()
             if old:
-                r=strict_json(old[0]); verify_effect(self.cfg,r,iid,b["digest"]); return r
+                r=strict_json(old[0]); verify_effect(self.cfg,r,iid,b["digest"])
+                if proposal(strict_json(old[1]))!=b["digest"]:
+                    raise GateError("stored effect payload mismatch")
+                return r
             now=number(self.clock())
             if not number(b["issued"])<=now<number(b["until"]):
                 raise GateError("capability expired or clock reversed")
@@ -383,6 +389,8 @@ class Broker:
             if job is None:
                 raise GateError("unknown job")
             if job["state"]!="pending":
+                if job["state"]=="delivered" and sink.lookup(iid,s["intents"][iid]["digest"])!=job["receipt"]:
+                    raise GateError("acknowledged effect missing or mismatched")
                 return copy.deepcopy(job)
             now=number(self.clock())
             if now<s["time"]:
@@ -450,7 +458,9 @@ class ProposalAdapter:
         self.broker=broker; self.sink=sink
 
     def enqueue(self,cmd):
-        if cmd.get("body",{}).get("operation")!="queue":
+        exact(cmd,["body","signature"])
+        exact(cmd["body"],["context","revision","head","id","actor","operation","args","deadline"])
+        if cmd["body"]["operation"]!="queue":
             raise GateError("queue command required")
         return self.broker.submit(cmd)
 
