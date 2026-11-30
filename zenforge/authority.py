@@ -30,6 +30,12 @@ def hex_value(value, size=32):
     return bytes.fromhex(value)
 
 
+def identifier(value):
+    if nonempty(value, "identifier") != value:
+        raise GateError("noncanonical identifier")
+    return value
+
+
 def number(value):
     if type(value) is not int or value < 0:
         raise GateError("nonnegative integer required")
@@ -100,6 +106,7 @@ class Policy:
         self.executed = {}
 
     def active(self, gid, actor, role, resource, now):
+        identifier(gid)
         g = self.grants.get(gid)
         if (g is None or gid in self.revoked or g["subject"] != actor
                 or g["role"] != role or g["resource"] != resource or now >= g["until"]):
@@ -134,6 +141,7 @@ class Policy:
             self.grants[gid] = dict(a)
         elif op == "revoke":
             exact(a, ["grant"])
+            identifier(a["grant"])
             if actor != self.cfg["root"] or a["grant"] not in self.grants or a["grant"] in self.revoked:
                 raise GateError("invalid revocation")
             self.revoked.add(a["grant"])
@@ -148,7 +156,7 @@ class Policy:
         elif op in ("approve", "execute"):
             exact(a, ["grant", "intent", "digest", "until"] if op == "approve" else
                   ["grant", "intent", "digest", "receipt"])
-            iid = a["intent"]
+            iid = identifier(a["intent"])
             intent = self.intents.get(iid)
             if intent is None or iid in self.executed or intent["digest"] != a["digest"]:
                 raise GateError("missing, consumed or mismatched intent")
@@ -198,6 +206,7 @@ def replay(cfg, events, anchor=None):
         p.apply(e)
     if anchor is not None:
         exact(anchor, ["body", "signature"])
+        exact(anchor["body"], ["context", "revision", "head"])
         r = number(anchor["body"]["revision"])
         if r > p.revision:
             raise GateError("log rollback")
@@ -239,6 +248,8 @@ class WitnessReader:
             if row is None:
                 raise GateError("witness has no checkpoint")
             r = strict_json(row[0])
+            exact(r, ["body", "signature"])
+            exact(r["body"], ["context", "revision", "head"])
             verify_receipt(self.cfg, r, r["body"]["revision"], r["body"]["head"])
             return r
 
@@ -299,7 +310,8 @@ class Authority:
                 raise GateError("invalid command arguments")
             if cmd["body"]["operation"] == "execute":
                 if (not isinstance(witness, WitnessReader) or witness.ctx != self.ctx
-                        or witness.path.resolve() == self.path.resolve()):
+                        or witness.path.resolve() == self.path.resolve()
+                        or (witness.path.exists() and self.path.samefile(witness.path))):
                     raise GateError("separate live witness required")
                 latest = witness.latest()
                 verify_receipt(self.cfg, latest, p.revision, p.head)
@@ -323,6 +335,8 @@ class ReceiptAdapter:
         self.witness = witness_reader
 
     def execute(self, signed_command):
+        exact(signed_command, ["body", "signature"])
+        exact(signed_command["body"], ["context", "revision", "head", "actor", "operation", "args", "deadline"])
         if signed_command["body"]["operation"] != "execute":
             raise GateError("execute command required")
         result = self.service.apply(signed_command, self.witness)
