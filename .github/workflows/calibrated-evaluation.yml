@@ -1,0 +1,62 @@
+name: v1.1 calibrated external evaluation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'zenforge/calibrated.py'
+      - 'zenforge/provenance.py'
+      - 'benchmarks/calibrated*'
+      - 'benchmarks/external_sources.py'
+      - '.github/workflows/calibrated-evaluation.yml'
+permissions:
+  contents: read
+jobs:
+  offline-model:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[authority]'
+      - name: Provision public verifier image
+        shell: bash
+        run: |
+          if docker info >/dev/null 2>&1 && docker pull python:3.12-slim; then
+            echo "ZENFORGE_TEST_IMAGE=$(docker image inspect --format '{{.Id}}' python:3.12-slim)" >> "$GITHUB_ENV"
+          else
+            echo "BLOCKED: Docker verifier unavailable"
+          fi
+      - name: Provision pinned public CPU model (no paid API)
+        shell: bash
+        run: |
+          if python -m pip install 'torch==2.6.0' --index-url https://download.pytorch.org/whl/cpu && python -m pip install 'transformers==4.51.3' 'huggingface_hub==0.30.2' 'safetensors==0.5.3'; then
+            if timeout 240s python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwen/Qwen2.5-Coder-0.5B-Instruct", revision="bbf27711794f58ebd1796058f4280b53c32e19fc", local_dir="/tmp/zenforge-model", allow_patterns=["*.json","*.safetensors","*.txt","*.model","*.jinja"], token=False)'; then
+              echo "ZENFORGE_MODEL_DIR=/tmp/zenforge-model" >> "$GITHUB_ENV"
+            else
+              echo "BLOCKED: public model download failed"
+            fi
+          else
+            echo "BLOCKED: CPU model dependencies unavailable"
+          fi
+      - name: Provision larger public coder
+        shell: bash
+        run: |
+          if timeout 360s python -c 'from huggingface_hub import snapshot_download; snapshot_download("Qwen/Qwen2.5-Coder-1.5B-Instruct", revision="2e1fd397ee46e1388853d2af2c993145b0f1098a", local_dir="/tmp/zenforge-large", allow_patterns=["*.json","*.safetensors","*.txt","*.model","*.jinja"], token=False)'; then
+            echo "ZENFORGE_LARGE_DIR=/tmp/zenforge-large" >> "$GITHUB_ENV"
+          else
+            echo "BLOCKED: larger coder provisioning failed"
+          fi
+      - name: Provision pinned external public datasets
+        run: python -m benchmarks.external_sources --output "$RUNNER_TEMP/external-sources"
+      - name: Real prospective external evaluation
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+        run: python -m benchmarks.calibrated_workflows --output "$RUNNER_TEMP/model-results" --sources "$RUNNER_TEMP/external-sources"
