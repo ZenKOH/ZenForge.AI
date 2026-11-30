@@ -42,7 +42,7 @@ def sha(data):
 def env():
     return {"PATH":os.defpath+os.pathsep+"/usr/local/bin","LANG":"C","LC_ALL":"C",
             "GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":os.devnull,
-            "GIT_TERMINAL_PROMPT":"0","GIT_OPTIONAL_LOCKS":"0"}
+            "GIT_TERMINAL_PROMPT":"0","GIT_OPTIONAL_LOCKS":"0","GIT_NO_REPLACE_OBJECTS":"1"}
 
 
 def git(repo,*args,data=None):
@@ -77,6 +77,7 @@ def allowed_path(path):
 
 def tree(repo,rev):
     result={}
+    folded={}
     for row in git(repo,"ls-tree","-rz","--full-tree",rev).split(b"\0"):
         if not row:
             continue
@@ -88,6 +89,12 @@ def tree(repo,rev):
         secret=any(p==".env" or p.startswith(".env.") or p.endswith((".pem",".key")) for p in parts)
         if secret or not path_ok(name) or mode not in ("100644","100755") or kind!="blob":
             raise GateError("unsupported tree entry: "+name[:120])
+        # Case-insensitive filesystems can alias files or directory prefixes.
+        for n in range(1,len(parts)+1):
+            prefix="/".join(name.split("/")[:n]); key=prefix.casefold()
+            if key in folded and folded[key]!=prefix:
+                raise GateError("case-folded path collision")
+            folded[key]=prefix
         result[name]=(mode,oid)
     if not result or len(result)>256:
         raise GateError("empty or oversized tree")
@@ -265,6 +272,8 @@ class OfflineAgent:
     by this module. All output remains untrusted and must pass the patch gate.
     """
     def __init__(self,runner,argv):
+        if type(runner) is not DockerRunner:
+            raise GateError("restricted runner required")
         self.runner=runner; self.argv=tuple(argv)
 
     def propose(self,repo,base):
@@ -321,13 +330,14 @@ class GovernedCoding:
         if not isinstance(task,str) or not PART.fullmatch(task) or len(task)>80:
             raise GateError("invalid task id")
         repo=Path(repo).resolve(); verifier=Path(verifier).resolve()
-        if not isinstance(allow,(tuple,list)) or not allow or len(set(allow))!=len(allow) or not all(allowed_path(p) for p in allow):
+        if not isinstance(allow,(tuple,list)) or not allow or not all(allowed_path(p) for p in allow) or len(set(allow))!=len(allow):
             raise GateError("invalid scoped path policy")
-        if not isinstance(runner,DockerRunner):
+        if type(runner) is not DockerRunner:
             raise GateError("restricted runner required")
         if not isinstance(patch,bytes) or not verifier.is_file():
             raise GateError("patch bytes and trusted verifier required")
-        check_bytes=verifier.read_bytes()
+        with verifier.open("rb") as f:
+            check_bytes=f.read(MAX_FILE+1)
         if not 0<len(check_bytes)<=MAX_FILE:
             raise GateError("verifier byte budget exceeded")
         req={"repo":str(repo),"base":base,"patch_sha256":sha(patch),"patch_bytes":len(patch),
@@ -376,9 +386,9 @@ class GovernedCoding:
                 if crash:
                     os._exit(75)
             except Blocked as exc:
-                result.update(status="blocked",reason=str(exc))
+                result.update(status="blocked",candidate=None,reason=str(exc))
             except (GateError,UnicodeError,ValueError,OSError,subprocess.TimeoutExpired) as exc:
-                result.update(status="rejected",reason=str(exc))
+                result.update(status="rejected",candidate=None,reason=str(exc))
             result["elapsed_ms"]=round((time.monotonic()-start)*1000,3)
             with sqlite3.connect(self.ledger) as d:
                 d.execute("UPDATE attempts SET status=?,result=? WHERE id=?",
