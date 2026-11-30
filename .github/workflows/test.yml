@@ -23,7 +23,8 @@ jobs:
       - run: python -m benchmarks.decision_rules
       - run: python -m benchmarks.stateful
       - run: python -m benchmarks.authority_rules
-      - run: cd "$RUNNER_TEMP" && zenforge workflows && zenforge skills && python -m zenforge.v2 --help && python -m zenforge.v3 demo
+      - run: python -m benchmarks.transactional_rules
+      - run: cd "$RUNNER_TEMP" && zenforge workflows && zenforge skills && python -m zenforge.v2 --help && python -m zenforge.v3 demo && python -m zenforge.v4 demo
       - name: Installed v0.2 smoke test
         shell: bash
         run: |
