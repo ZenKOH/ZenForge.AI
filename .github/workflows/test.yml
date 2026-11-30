@@ -36,7 +36,7 @@ jobs:
       - run: python -m benchmarks.authority_rules
       - run: python -m benchmarks.transactional_rules
       - run: python -m benchmarks.coding_tasks
-      - run: cd "$RUNNER_TEMP" && zenforge workflows && zenforge skills && python -m zenforge.v2 --help && python -m zenforge.v3 demo && python -m zenforge.v4 demo && python -m zenforge.v5 probe && python -m zenforge.v6 probe
+      - run: cd "$RUNNER_TEMP" && zenforge workflows && zenforge skills && python -m zenforge.v2 --help && python -m zenforge.v3 demo && python -m zenforge.v4 demo && python -m zenforge.v5 probe && python -m zenforge.v6 probe && python -m zenforge.v7
       - name: Installed v0.2 smoke test
         shell: bash
         run: |
