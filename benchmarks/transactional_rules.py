@@ -235,13 +235,40 @@ def performance(folder,n):
         c=command(f.keys["root"],f.cfg,b.status(),str(i),"grant",{"id":str(i),
             "subject":public(f.keys["dev"]),"role":"developer","resource":"repo","until":300},200)
         b.submit(c)
-    start=time.perf_counter_ns(); snap=b.status(); hot=time.perf_counter_ns()-start
+    start=time.perf_counter_ns(); snap,reads=b.measured_status(); hot=time.perf_counter_ns()-start
     start=time.perf_counter_ns(); result=b.audit(); full=time.perf_counter_ns()-start
     with transaction(b.path) as d:
         event_bytes=d.execute("SELECT sum(length(CAST(event AS BLOB))) FROM events").fetchone()[0]
-    return {"commands":n,"hot_status_ns":hot,"full_audit_ns":full,"hot_history_reads":0,
+    return {"commands":n,"hot_status_ns":hot,"full_audit_ns":full,"hot_history_reads":reads,
             "audit_events":result["events_verified"],"snapshot_bytes":len(canonical(b.checkpoint())),
             "event_bytes":event_bytes,"revision":snap["revision"]}
+
+
+# Supplemental decision comparison, specified after first fault matrix execution.
+# Conventional baseline uses already authenticated actor labels; signature
+# verification and evidence provenance are not part of this comparator.
+def decisions(folder):
+    rows=[]
+    for name in ("valid","wrong-actor","wrong-role","wrong-digest","expired-command","expired-approval","revoked"):
+        f=Fixture(folder/("z-"+name))
+        b=Conventional(folder/("b-"+name))
+        who,gid,digest,deadline="exec","e",DIGEST,200
+        now=100
+        if name=="wrong-actor": who="new"
+        elif name=="wrong-role": who,gid="dev","d"
+        elif name=="wrong-digest": digest="f"*64
+        elif name=="expired-command": deadline=100
+        elif name=="expired-approval": now=180
+        elif name=="revoked":
+            f.b.submit(f.revoke()); b.mutate("revoke")
+        f.now=now
+        c=f.cmd(who,"queue",{"grant":gid,"intent":"patch","digest":digest},deadline)
+        try: f.b.submit(c); z=True
+        except GateError: z=False
+        with transaction(b.db) as db:
+            conventional=b.authorised(db,gid,who,digest,deadline,now)
+        rows.append({"case":name,"expected":name=="valid","zenforge":z,"conventional":conventional})
+    return rows
 
 
 def trial():
@@ -251,12 +278,17 @@ def trial():
         b=[base_case(root/("b-"+n),n,o,f) for n,o,f in PHASES]
         weak=base_case(root/"weak","sink-after","dispatch","after-sink-commit",True)
         perf=[performance(root/("perf-"+str(n)),n) for n in (10,50)]
+        decisions_rows=decisions(root)
     mismatches=sum((x["effects"],x["state"],x["exit"],x["effects_before_retry"])!=
                    (y["effects"],y["state"],y["exit"],y["effects_before_retry"]) for x,y in zip(z,b))
-    return {"zenforge":z,"strong":b,"weak":weak,"matched_mismatches":mismatches,"performance":perf}
+    errors={k:{"false_accept":sum(r[k] and not r["expected"] for r in decisions_rows),
+               "false_reject":sum(not r[k] and r["expected"] for r in decisions_rows)} for k in ("zenforge","conventional")}
+    return {"zenforge":z,"strong":b,"weak":weak,"matched_mismatches":mismatches,"performance":perf,
+            "decision_rows":decisions_rows,"decision_errors":errors}
 
 
 if __name__=="__main__":
     r=trial()
     print(json.dumps(r,indent=2))
     assert r["matched_mismatches"]==0 and r["weak"]["effects"]==2
+    assert all(v=={"false_accept":0,"false_reject":0} for v in r["decision_errors"].values())

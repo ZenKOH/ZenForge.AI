@@ -75,6 +75,24 @@ class TransactionalTests(unittest.TestCase):
         self.assertEqual(f.b.dispatch("patch",f.sink)["state"],"cancelled")
         f.b.audit()
 
+    def test_explicit_evidence_invalidation(self):
+        f=self.f; f.b.submit(f.queue())
+        f.v2.reopen(f.run,f.v2.status(f.run)["revision"],"intent","owner","changed")
+        f.apply("root","invalidate",{"resource":"repo","bundle":f.v2.export(f.run),
+            "checkpoint":f.v2.checkpoint(f.run),"stage":"intent","digest":DIGEST})
+        self.assertFalse(f.b.status()["evidence"]["repo"]["approved"])
+        self.assertEqual(f.b.dispatch("patch",f.sink)["state"],"cancelled")
+        with self.assertRaises(GateError):
+            f.apply("dev","submit",{"grant":"d","intent":"new","resource":"repo","action":ACTION})
+        f.b.audit()
+
+    def test_sink_clock_rollback(self):
+        f=self.f; f.b.submit(f.queue())
+        f.sink.clock=lambda:99
+        with self.assertRaises(GateError): f.b.dispatch("patch",f.sink)
+        self.assertEqual(f.sink.count(),0)
+        self.assertEqual(f.b.status()["jobs"]["patch"]["state"],"pending")
+
     def test_zf28_adapter(self):
         f=self.f; a=ProposalAdapter(f.b,f.sink)
         with self.assertRaises(GateError): a.enqueue(f.revoke())
@@ -100,7 +118,7 @@ class TransactionalTests(unittest.TestCase):
 
     def test_reconcile_after_revocation(self):
         f=self.f; f.b.submit(f.queue()); s=f.b.status()
-        cap=capability(f.cfg,s,"patch",execution_active(s,"patch",s["jobs"]["patch"],100),f.keys["witness"])
+        cap=capability(f.cfg,s,"patch",execution_active(s,"patch",s["jobs"]["patch"],100),f.keys["witness"],100)
         f.sink.perform(cap)  # simulate effect committed, broker ack lost
         f.b.submit(f.revoke())
         self.assertEqual(f.b.dispatch("patch",f.sink)["state"],"delivered")
@@ -129,3 +147,5 @@ class TransactionalTests(unittest.TestCase):
         self.assertEqual(r["matched_mismatches"],0)
         self.assertEqual(r["weak"]["effects"],2)
         self.assertEqual([x["audit_events"] for x in r["performance"]],[10,50])
+        self.assertEqual([x["hot_history_reads"] for x in r["performance"]],[0,0])
+        self.assertTrue(all(v=={"false_accept":0,"false_reject":0} for v in r["decision_errors"].values()))

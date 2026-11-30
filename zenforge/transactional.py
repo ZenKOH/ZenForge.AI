@@ -87,7 +87,7 @@ def new_grant(cfg,s,a,now):
     s["grants"][gid]=dict(a)
 
 
-def evidence_binding(a,old):
+def evidence_binding(a,old,approved=True):
     exact(a,["resource","bundle","checkpoint","stage","digest"])
     identifier(a["resource"]); identifier(a["stage"]); hex_value(a["digest"])
     exact(a["bundle"],["schema","events"])
@@ -95,13 +95,17 @@ def evidence_binding(a,old):
         raise GateError("v0.2 bundle required")
     p=evidence_replay(a["bundle"]["events"],a["checkpoint"])
     cp=a["checkpoint"]
-    if cp is None or cp["revision"]!=p.rev or a["stage"] not in p.approved:
-        raise GateError("full checkpoint and approved stage required")
+    if cp is None or cp["revision"]!=p.rev or a["stage"] not in p.stages:
+        raise GateError("full checkpoint and known stage required")
+    if (a["stage"] in p.approved)!=approved:
+        raise GateError("stage approval does not match publication type")
+    if not approved and (not old or old["run"]!=p.run or old["stage"]!=a["stage"] or old["digest"]!=a["digest"]):
+        raise GateError("invalidation must refer to current binding")
     if old and old["run"]==p.run:
         if p.rev<=old["revision"]:
             raise GateError("evidence revision must increase")
         evidence_replay(a["bundle"]["events"],{"run":old["run"],"revision":old["revision"],"head":old["head"]})
-    return {"run":p.run,"revision":p.rev,"head":p.head,"stage":a["stage"],"digest":a["digest"]}
+    return {"run":p.run,"revision":p.rev,"head":p.head,"stage":a["stage"],"digest":a["digest"],"approved":approved}
 
 
 def intent_active(s,i,now):
@@ -134,7 +138,7 @@ def apply_command(cfg,s,cmd,now):
             or now<s["time"] or now>=number(b["deadline"])):
         raise GateError("stale context, revision or time")
     op,a,actor=b["operation"],b["args"],b["actor"]
-    if op in ("grant","revoke","rotate","publish"):
+    if op in ("grant","revoke","rotate","publish","invalidate"):
         if actor!=cfg["root"]:
             raise GateError("root required")
         if op=="grant":
@@ -160,14 +164,14 @@ def apply_command(cfg,s,cmd,now):
             if not isinstance(a,dict):
                 raise GateError("invalid evidence")
             resource=identifier(a.get("resource"))
-            s["evidence"][resource]=evidence_binding(a,s["evidence"].get(resource))
+            s["evidence"][resource]=evidence_binding(a,s["evidence"].get(resource),op=="publish")
     elif op=="submit":
         exact(a,["grant","intent","resource","action"])
         iid=identifier(a["intent"]); resource=identifier(a["resource"])
         active(s,a["grant"],actor,"developer",resource,now)
         digest=proposal(a["action"])
         binding=s["evidence"].get(resource)
-        if iid in s["intents"] or binding is None or binding["digest"]!=digest:
+        if iid in s["intents"] or binding is None or not binding["approved"] or binding["digest"]!=digest:
             raise GateError("intent reused or unbound evidence")
         s["intents"][iid]={**a,"actor":actor,"digest":digest,"evidence":copy.deepcopy(binding)}
     elif op in ("approve","queue"):
@@ -195,20 +199,20 @@ def effect_key(cfg,iid):
     return hash_value([context(cfg),iid])
 
 
-def capability(cfg,s,iid,until,key):
+def capability(cfg,s,iid,until,key,issued):
     i=s["intents"][iid]
     return signed(key,CAP,{"context":context(cfg),"intent":iid,"key":effect_key(cfg,iid),
-        "digest":i["digest"],"action":i["action"],"revision":s["revision"],"head":s["head"],"until":until})
+        "digest":i["digest"],"action":i["action"],"revision":s["revision"],"head":s["head"],"until":until,"issued":issued})
 
 
 def verify_effect(cfg,r,iid,digest):
     b=verified(cfg["sink"],EFFECT,r)
     exact(b,["context","intent","key","digest","time","capability"])
     cap=verified(cfg["witness"],CAP,b["capability"])
-    exact(cap,["context","intent","key","digest","action","revision","head","until"])
+    exact(cap,["context","intent","key","digest","action","revision","head","until","issued"])
     if (b["context"]!=context(cfg) or b["intent"]!=iid or b["key"]!=effect_key(cfg,iid)
             or b["digest"]!=digest or any(b[k]!=cap[k] for k in ("context","intent","key","digest"))
-            or proposal(cap["action"])!=digest or number(b["time"])>=number(cap["until"])):
+            or proposal(cap["action"])!=digest or not number(cap["issued"])<=number(b["time"])<number(cap["until"])):
         raise GateError("effect receipt mismatch")
     return b
 
@@ -238,7 +242,7 @@ class Sink:
 
     def perform(self,cap,fault=None):
         b=verified(self.cfg["witness"],CAP,cap)
-        exact(b,["context","intent","key","digest","action","revision","head","until"])
+        exact(b,["context","intent","key","digest","action","revision","head","until","issued"])
         iid=identifier(b["intent"])
         if b["context"]!=context(self.cfg) or b["key"]!=effect_key(self.cfg,iid) or proposal(b["action"])!=b["digest"]:
             raise GateError("invalid capability")
@@ -247,8 +251,8 @@ class Sink:
             if old:
                 r=strict_json(old[0]); verify_effect(self.cfg,r,iid,b["digest"]); return r
             now=number(self.clock())
-            if now>=number(b["until"]):
-                raise GateError("capability expired")
+            if not number(b["issued"])<=now<number(b["until"]):
+                raise GateError("capability expired or clock reversed")
             r=signed(self.key,EFFECT,{"context":b["context"],"intent":iid,"key":b["key"],
                 "digest":b["digest"],"time":now,"capability":cap})
             db.execute("INSERT INTO effects VALUES (?,?,?)",(b["key"],canonical(r).decode(),canonical(b["action"]).decode()))
@@ -327,6 +331,15 @@ class Broker:
         with transaction(self.path) as db:
             return self._load(db)
 
+    def measured_status(self):
+        """Count actual SELECTs on the signed-snapshot read path."""
+        queries=[]
+        with transaction(self.path) as db:
+            db.set_trace_callback(queries.append)
+            s=self._load(db)
+        history_reads=sum("FROM EVENTS" in q.upper() for q in queries)
+        return s,history_reads
+
     def checkpoint(self):
         with transaction(self.path) as db:
             row=db.execute("SELECT snapshot FROM states WHERE context=?",(self.ctx,)).fetchone()
@@ -385,7 +398,7 @@ class Broker:
                 except GateError:
                     outcome={"intent":iid,"state":"cancelled","receipt":None}
                 else:
-                    r=sink.perform(capability(self.cfg,s,iid,until,self.key),fault)
+                    r=sink.perform(capability(self.cfg,s,iid,until,self.key,now),fault)
                     outcome={"intent":iid,"state":"delivered","receipt":r}
             else:
                 outcome={"intent":iid,"state":"delivered","receipt":r}
@@ -403,7 +416,8 @@ class Broker:
             requests={}
             rows=db.execute("SELECT revision,event FROM events WHERE context=? ORDER BY revision",(self.ctx,))
             for rev,raw in rows:
-                e=strict_json(raw); b=e["body"]
+                e=strict_json(raw); b=verified(self.cfg["witness"],EVENT,e)
+                exact(b,["context","revision","previous","time","kind","payload"])
                 if rev!=s["revision"]+1:
                     raise GateError("event index mismatch")
                 if b["kind"]=="delivery" and b["payload"]["state"]=="delivered":
@@ -415,7 +429,7 @@ class Broker:
                     q=prior[n]
                     if iid not in q["jobs"] or q["jobs"][iid]["state"]!="pending" or receipt["time"]<q["time"]:
                         raise GateError("invalid issuance state")
-                    if execution_active(q,iid,q["jobs"][iid],receipt["time"])!=cap["until"]:
+                    if cap["issued"]<q["time"] or execution_active(q,iid,q["jobs"][iid],cap["issued"])!=cap["until"]:
                         raise GateError("invalid capability lifetime")
                 apply_event(self.cfg,s,e)
                 if b["kind"]=="command":
