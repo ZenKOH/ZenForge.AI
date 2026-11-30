@@ -62,6 +62,9 @@ def artifact(m,spec,patch,verifier):
 
 def decode_artifact(a):
     exact(a,["manifest","spec","patch","verifier"])
+    for field,limit in (("patch",MAX_PATCH),("verifier",MAX_FILE)):
+        if not isinstance(a[field],str) or len(a[field])>4*((limit+2)//3):
+            raise GateError("encoded artifact byte budget exceeded")
     try:
         p=base64.b64decode(a["patch"],validate=True)
         v=base64.b64decode(a["verifier"],validate=True)
@@ -85,7 +88,7 @@ class CodingSink(Sink):
     def __init__(self,path,cfg,key,ledger,clock=None):
         super().__init__(path,cfg,key,clock)
         self.ledger=Path(ledger).resolve()
-        if self.path.resolve()==self.ledger:
+        if self.path.resolve()==self.ledger or (self.ledger.exists() and self.path.samefile(self.ledger)):
             raise GateError("separate ledger required")
         with transaction(self.path,True) as db:
             db.execute("CREATE TABLE IF NOT EXISTS coding_inputs(key TEXT PRIMARY KEY,artifact TEXT NOT NULL)")
@@ -127,7 +130,7 @@ class CodingSink(Sink):
         exact(x,["context","intent","digest","receipt_sha256","candidate","tree","verification_sha256"])
         if (x["context"]!=context(self.cfg) or x["intent"]!=iid or x["digest"]!=digest
                 or x["receipt_sha256"]!=hash_value(r) or not HEX.fullmatch(x["candidate"])
-                or not HEX.fullmatch(x["tree"])):
+                or not HEX.fullmatch(x["tree"]) or not re.fullmatch(r"[0-9a-f]{64}",x["verification_sha256"])):
             raise GateError("coding result mismatch")
         repo=m["repo"]
         if (git(repo,"rev-parse",x["candidate"]+"^{tree}").decode().strip()!=x["tree"]

@@ -37,9 +37,11 @@ class Budget:
     def finish(self,cid,status,output,used,elapsed_ms):
         if status not in ("completed","failed","timeout") or not isinstance(output,str) or len(output.encode())>65536:
             raise GateError("invalid model result")
+        if status=="completed" and used is None:
+            raise GateError("completed inference requires measured output usage")
         if used is not None:
             number(used)
-        if not isinstance(elapsed_ms,(int,float)) or not 0<=elapsed_ms<1e9:
+        if type(elapsed_ms) not in (int,float) or not 0<=elapsed_ms<1e9:
             raise GateError("invalid elapsed time")
         with transaction(self.path,True) as d:
             r=d.execute("SELECT cap,status FROM calls WHERE session=? AND id=?",(self.session,cid)).fetchone()
