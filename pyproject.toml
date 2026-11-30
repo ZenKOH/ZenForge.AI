@@ -4,10 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zenforge-ai"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local evidence-backed agent workflow coordinator"
 requires-python = ">=3.10"
 dependencies = []
+
+[project.optional-dependencies]
+authority = ["cryptography==47.0.0"]
 
 [project.scripts]
 zenforge = "zenforge.cli:main"
