@@ -63,14 +63,14 @@ def path_ok(path):
     if not isinstance(path,str) or not path or len(path)>240:
         return False
     parts=path.split("/")
-    return all(PART.fullmatch(p) and p not in (".","..") and not p.startswith(".") for p in parts)
+    return all(PART.fullmatch(p) and p not in (".","..") and p.lower()!=".git" for p in parts)
 
 
 def allowed_path(path):
     if not path_ok(path):
         return False
     parts=path.lower().split("/")
-    return not any(p in ("tests","test","agents.md","conftest.py","pyproject.toml",
+    return not any(p.startswith(".") or p in ("tests","test","agents.md","conftest.py","pyproject.toml",
                          "setup.py","setup.cfg","tox.ini","makefile","dockerfile","requirements.txt")
                    or p.startswith("test_") or p.endswith("_test.py") for p in parts)
 
@@ -83,7 +83,10 @@ def tree(repo,rev):
         meta,path=row.split(b"\t",1)
         mode,kind,oid=meta.decode("ascii").split(" ")
         name=path.decode("utf-8","strict")
-        if not path_ok(name) or mode not in ("100644","100755") or kind!="blob":
+        # Common tracked dotfiles are read-only, but refuse obvious secret files.
+        parts=name.lower().split("/")
+        secret=any(p==".env" or p.startswith(".env.") or p.endswith((".pem",".key")) for p in parts)
+        if secret or not path_ok(name) or mode not in ("100644","100755") or kind!="blob":
             raise GateError("unsupported tree entry: "+name[:120])
         result[name]=(mode,oid)
     if not result or len(result)>256:
@@ -201,7 +204,7 @@ class DockerRunner:
             raise Blocked("pinned local Docker image unavailable")
         name="zenforge-"+uuid.uuid4().hex
         cmd=["docker","run","--rm","--name",name,"--pull=never","--network=none",
-             "--read-only","--cap-drop=ALL","--security-opt=no-new-privileges",
+             "--read-only","--log-driver=none","--cap-drop=ALL","--security-opt=no-new-privileges",
              "--user=65534:65534","--pids-limit",str(self.pids),"--memory",str(self.memory_mb)+"m",
              "--memory-swap",str(self.memory_mb)+"m","--cpus",str(self.cpus),
              "--ulimit","nofile=128:128","--tmpfs","/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777",
