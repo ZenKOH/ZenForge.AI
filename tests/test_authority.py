@@ -111,6 +111,35 @@ class AuthorityTests(unittest.TestCase):
         self.assertIn("patch",f.service.apply(forged,f.reader)["executed"])
         with self.assertRaises(GateError): f.service.apply(forged,f.reader)
 
+    def test_expiry_during_witness_lookup(self):
+        f=self.f; c=f.execution()
+        class DelayedReader(WitnessReader):
+            def latest(self):
+                value=super().latest()
+                f.now=180
+                return value
+        rev=f.service.status()["revision"]
+        with self.assertRaises(GateError):
+            f.service.apply(c,DelayedReader(f.witness.path,f.cfg))
+        self.assertEqual(f.service.status()["revision"],rev)
+
+    def test_unanchored_revocation_rollback_limitation(self):
+        f=self.f; c=f.execution()
+        rev=f.service.status()["revision"]
+        f.service.apply(f.cmd("root","revoke",{"grant":"e"}))
+        # A committed revocation not witnessed is not protected from service DB loss.
+        with sqlite3.connect(f.service.path) as db:
+            db.execute("DELETE FROM authority WHERE revision>?",(rev,))
+        self.assertIn("patch",f.service.apply(c,f.reader)["executed"])
+
+    def test_malformed_command_no_write(self):
+        f=self.f
+        rev=f.service.status()["revision"]
+        for cmd in ({}, {"body":{},"signature":""}):
+            with self.assertRaises(GateError):
+                f.service.apply(cmd,f.reader)
+        self.assertEqual(f.service.status()["revision"],rev)
+
     def test_zf20_local_adapter(self):
         f=self.f; adapter=ReceiptAdapter(f.service,f.reader)
         c=f.execution()

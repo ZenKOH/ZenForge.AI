@@ -293,7 +293,10 @@ class Authority:
         with transaction(self.path, True) as db:
             events = self._read(db)
             p = replay(self.cfg, events)
-            now = self.clock()
+            exact(cmd, ["body", "signature"])
+            exact(cmd["body"], ["context", "revision", "head", "actor", "operation", "args", "deadline"])
+            if not isinstance(cmd["body"]["args"], dict):
+                raise GateError("invalid command arguments")
             if cmd["body"]["operation"] == "execute":
                 if (not isinstance(witness, WitnessReader) or witness.ctx != self.ctx
                         or witness.path.resolve() == self.path.resolve()):
@@ -302,6 +305,9 @@ class Authority:
                 verify_receipt(self.cfg, latest, p.revision, p.head)
                 if cmd["body"]["args"].get("receipt") != latest:
                     raise GateError("not current witness receipt")
+            # Read time after potentially blocking witness access, immediately before
+            # the signed policy transition. Trusted clock and local transaction only.
+            now = self.clock()
             body = {"command": cmd, "time": now, "revision": p.revision+1,
                     "previous": p.head, "context": self.ctx}
             e = {"body": body, "signature": sign(self.key, "zenforge-event-v3", body)}
