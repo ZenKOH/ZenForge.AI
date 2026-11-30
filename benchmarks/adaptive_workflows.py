@@ -179,6 +179,7 @@ def run_arm(root,session,task,arm,runner,coder,reviewer):
                 row["original_unchanged"]=git(repo,"rev-parse","HEAD").decode().strip()==base and not git(repo,"status","--porcelain")
                 if not row["original_unchanged"]: raise GateError("original repository changed")
         except Exception as exc:
+            row["accepted"]=False
             row["reason"]=type(exc).__name__+": "+str(exc)[:1000]
             row["status"]="rejected" if previous is not None else "failed"
             if feedback is None or row["verifier"]=="not-run":

@@ -63,7 +63,7 @@ class Session:
             if r["id"]!=cid or cid!=call_id(r["task"],r["arm"],r["attempt"],r["role"]):
                 raise GateError("call identity mismatch")
             model,limit=(CODER,160) if r["role"]=="coder" else (REVIEWER,16)
-            if r["model"]!=model or not 0<number(r["input_tokens"])<=1024 or not 0<number(r["cap"])<=limit:
+            if r["model"]!=model or not 0<number(r["input_tokens"])<=1024 or number(r["cap"])!=limit:
                 raise GateError("reservation invalid")
             if not isinstance(r["prompt"],str) or not 0<len(r["prompt"].encode())<=32768:
                 raise GateError("invalid prompt")
@@ -84,6 +84,16 @@ class Session:
                 elif number(v["output_tokens"])>r["cap"]: raise GateError("output cap exceeded")
             else: raise GateError("invalid call status")
             records.append(r)
+        by_id={r["id"]:r for r in records}
+        for r in records:
+            if r["attempt"]==2:
+                first=by_id.get(call_id(r["task"],r["arm"],1,"coder"))
+                if first is None or first["status"]!="completed":
+                    raise GateError("repair without completed first inference")
+            if r["role"]=="reviewer":
+                coder=by_id.get(call_id(r["task"],r["arm"],r["attempt"],"coder"))
+                if coder is None or coder["status"]!="completed":
+                    raise GateError("review without completed coder")
         if len(records)>MAX_CALLS or sum(r["input_tokens"]+r["cap"] for r in records)>MAX_RESERVED:
             raise GateError("session aggregate exceeded")
         return records
@@ -99,8 +109,8 @@ class Session:
         with transaction(self.path,True) as d:
             rows=self._records(d)
             if any(x["id"]==cid for x in rows): raise GateError("reservation already exists; no retry")
-            if attempt==2 and not any(x["id"]==call_id(task,arm,1,"coder") and x["status"]!="reserved" for x in rows):
-                raise GateError("repair requires terminal first call")
+            if attempt==2 and not any(x["id"]==call_id(task,arm,1,"coder") and x["status"]=="completed" for x in rows):
+                raise GateError("repair requires completed first call")
             if role=="reviewer" and not any(x["id"]==call_id(task,arm,attempt,"coder") and x["status"]=="completed" for x in rows):
                 raise GateError("review requires completed coder")
             d.execute("INSERT INTO v7_calls VALUES (?,?,?)",(self.session,cid,canonical(r).decode()))
@@ -153,7 +163,7 @@ class ReconciledSink(CodingSink):
         super().__init__(path,cfg,key,ledger,clock)
         self.session=Session(session.path,session.session)
         self.task=task; self.arm=arm; self.attempt=attempt; self.spec=spec
-        needs_review(task,arm)
+        call_id(task,arm,attempt,"coder")
         for p in (self.path,self.ledger):
             if p.resolve()==self.session.path or (p.exists() and p.samefile(self.session.path)):
                 raise GateError("separate model ledger required")
