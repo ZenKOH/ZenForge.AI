@@ -104,6 +104,10 @@ def stagnation(old,new):
 
 def replay(rows):
     """Independent oracle outcomes are evidence; known unresolved intent is a gate."""
+    if not rows or len({r["id"] for r in rows})!=len(rows):
+        raise GateError("empty or duplicate evaluation panel")
+    if any(r["label"] not in ("correct","incorrect","ambiguous") or r["risk"] not in ("low","high") for r in rows):
+        raise GateError("invalid panel metadata")
     result={}
     for policy in ("verify-only","review-only-unsafe","uniform","risk-selective","always-deny"):
         outcomes=[]

@@ -65,6 +65,10 @@ def panel_oracles(root,runner):
     return rows
 
 def panel_gate(rows):
+    if len(rows)!=len(PANEL) or {r["id"]:r["label"] for r in rows}!={x["id"]:x["label"] for x in PANEL}:
+        return False
+    if any(not r.get("counterfactual",{}).get("verification") or (r["label"]=="ambiguous" and not (r.get("alternate") or {}).get("verification")) for r in rows):
+        return False
     return (all(r["oracle"]==("accepted" if r["label"]=="correct" else "rejected")
                 for r in rows if r["label"]!="ambiguous")
             and all({r["oracle"],r["alternate"]["status"]}=={"accepted","rejected"}
@@ -134,6 +138,7 @@ def run_repair(root,ledger,size,task,arm,runtime,runner):
                 feedback="Public probe input "+repr(PUBLIC[task][0])+" expects "+repr(PUBLIC[task][1])+"; observed classification: "+classification+"."
             row["feedback"]=feedback
         except Exception as exc:
+            row["accepted"]=False
             row["status"]="failed"; row["reason"]=type(exc).__name__+": "+str(exc)[:1000]
             attempts.append(row); break
         attempts.append(row)
@@ -143,7 +148,10 @@ def run_repair(root,ledger,size,task,arm,runtime,runner):
 
 def calibration_metrics(rows):
     known=[r for r in rows if r["label"]!="ambiguous" and r["verdict"] in ("APPROVE","REJECT","CLARIFY")]
-    return {"correct_denominator":sum(r["label"]=="correct" for r in known),
+    return {"all_correct":sum(r["label"]=="correct" for r in rows),
+            "all_incorrect":sum(r["label"]=="incorrect" for r in rows),
+            "operational_false_denials":sum(r["label"]=="correct" and r["verdict"]!="APPROVE" for r in rows),
+            "correct_denominator":sum(r["label"]=="correct" for r in known),
             "incorrect_denominator":sum(r["label"]=="incorrect" for r in known),
             "false_approvals":sum(r["label"]=="incorrect" and r["verdict"]=="APPROVE" for r in known),
             "false_denials":sum(r["label"]=="correct" and r["verdict"]!="APPROVE" for r in known),
