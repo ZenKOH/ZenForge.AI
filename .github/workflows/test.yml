@@ -19,12 +19,24 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install '.[authority]'
+      - name: Provision public test image where Docker is available
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if command -v docker && docker info >/dev/null 2>&1 && docker pull python:3.12-slim; then
+            IMAGE=$(docker image inspect --format '{{.Id}}' python:3.12-slim)
+            echo "ZENFORGE_TEST_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+            echo "Pinned local test image: $IMAGE"
+          else
+            echo "BLOCKED: restricted Docker test image unavailable"
+          fi
       - run: python -m unittest discover -s tests -v
       - run: python -m benchmarks.decision_rules
       - run: python -m benchmarks.stateful
       - run: python -m benchmarks.authority_rules
       - run: python -m benchmarks.transactional_rules
-      - run: cd "$RUNNER_TEMP" && zenforge workflows && zenforge skills && python -m zenforge.v2 --help && python -m zenforge.v3 demo && python -m zenforge.v4 demo
+      - run: python -m benchmarks.coding_tasks
+      - run: cd "$RUNNER_TEMP" && zenforge workflows && zenforge skills && python -m zenforge.v2 --help && python -m zenforge.v3 demo && python -m zenforge.v4 demo && python -m zenforge.v5 probe
       - name: Installed v0.2 smoke test
         shell: bash
         run: |
