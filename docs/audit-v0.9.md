@@ -1,0 +1,7 @@
+# Second-pass audit
+Reviewed 948f18ecdbe342c0f40b74e3a39b2130ca6d2147. Implementing assistant review, not third-party audit. Original protocol and records immutable.
+A01: structural rejection could be treated as actual probe failure. Require recorded fail status. Unknown routes/risk denied; duplicate/empty panels rejected.
+A02: panel membership now binds split, specification and risk as well as labels. Clear accepted on unexpected candidate exception.
+A03: proof accepted substituted unambiguous task specification under a valid call ID. Require exact frozen task source/spec. Trusted prompt, model runtime and policy choice still not independently attested.
+A04: structural utility flaw preserved: gain=(B+1-10(F+1))/(n+4)-0.25, B<=2, F>=0, n<=4, so numerator <=-7 and gain <=-7/8-0.25=-1.125. Even perfect reviewer cannot activate. Do not change frozen coefficients or infer adaptive selection. Explicit regression test and new v1.0 experiment.
+A05: all 18 original reviewer abstentions, redundant probe, large-only dominance, author-designed ambiguity and 3 signed acceptances remain recorded. Full empirical superiority not established. Conditional merge only after frozen functional gates and actual replay.

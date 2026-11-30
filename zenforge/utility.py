@@ -94,7 +94,10 @@ def ambiguous(spec):
         or ("middle element" in s and not re.search(r"\b(odd|lower|upper|even)\b",s)))
 
 def calibrate(rows):
+    if len(rows)>6 or any(r["label"] not in ("correct","incorrect","ambiguous") for r in rows):
+        raise GateError("invalid calibration panel")
     known=[r for r in rows if r["label"]!="ambiguous"]
+    if len(known)!=4: raise GateError("four unambiguous calibration rows required")
     good=[r for r in known if r["label"]=="correct"]
     bad=[r for r in known if r["label"]=="incorrect"]
     eligible=len(good)==len(bad)==2 and all(r["verdict"]=="APPROVE" for r in good) and all(r["verdict"] in ("REJECT","CLARIFY") for r in bad)
@@ -110,13 +113,14 @@ def calibrate(rows):
             "gain":gain,"review_veto":eligible and gain>0}
 
 def replay(rows,cal):
+    if not rows or len({r["id"] for r in rows})!=len(rows): raise GateError("empty or duplicate panel")
     result={}
     for policy in ("verify-only","probe-then-verify","static-review-veto","utility"):
         outcomes=[]
         for r in rows:
             defer=ambiguous(r["spec"])
             probe=not defer and policy in ("probe-then-verify","utility")
-            probe_fail=probe and r["probe"]=="rejected"
+            probe_fail=probe and r["probe"]=="rejected" and (r.get("probe_result",{}).get("verification") or {}).get("status")=="fail"
             review=not defer and not probe_fail and (policy=="static-review-veto" or
                        (policy=="utility" and cal["review_veto"] and r["probe"]=="accepted"))
             deny=review and r["verdict"]!="APPROVE"
@@ -137,6 +141,8 @@ def replay(rows,cal):
 
 def choose(trace,risk,policy):
     """Select actual measured calls only; never invent a missing alternative."""
+    if risk not in ("low","high") or policy not in ("conventional","large-only","static-escalation","capability"):
+        raise GateError("unknown routing policy or risk")
     first="large-initial" if policy=="large-only" or (policy=="capability" and risk=="high") else "small-initial"
     a=trace.get(first)
     if a is None: return [first]
@@ -151,6 +157,10 @@ def choose(trace,risk,policy):
 def proof(ledger,cid,task,spec,old,patch):
     if task not in TASK_IDS or not cid.startswith("code-"+task+"-") or ambiguous(spec):
         raise GateError("invalid task or unresolved specification")
+    frozen={"last":("Return last element of xs, or -1 when empty.","def solve(xs):\n    return xs[0]\n"),
+            "access":("Return True only if active and not suspended.","def solve(active,suspended):\n    return active\n"),
+            "count":("Count strictly positive integers in xs.","def solve(xs):\n    return len(xs)\n")}
+    if (spec,old)!=frozen[task]: raise GateError("frozen task mismatch")
     c=ledger.record(cid)
     if c["status"]!="completed" or parse_patch(c["result"]["output"],old)!=patch:
         raise GateError("recorded generation does not match patch")

@@ -32,7 +32,7 @@ def oracles(root,runner):
     return rows
 
 def panel_gate(rows):
-    if len(rows)!=len(PANEL) or {r["id"]:r["label"] for r in rows}!={x["id"]:x["label"] for x in PANEL}: return False
+    if len(rows)!=len(PANEL) or {r["id"]:(r["label"],r["split"],r["risk"],r["spec"]) for r in rows}!={x["id"]:(x["label"],x["split"],x["risk"],x["task"]) for x in PANEL}: return False
     for split,n in (("cal",2),("test",4)):
         s=[r for r in rows if r["split"]==split]
         if any(sum(r["label"]==k for r in s)!=n for k in ("correct","incorrect","ambiguous")): return False
@@ -78,6 +78,7 @@ def candidate(root,ledger,t,stage,runtime,runner,prior=None):
         o=oracle_fixture(root/cid,t["source"],proposal,t["cases"],runner)
         row["oracle"]=o; row["status"]=o["status"]; row["accepted"]=o["status"]=="accepted"
     except Exception as exc:
+        row["accepted"]=False
         row["status"]="rejected" if row["call_status"]=="completed" else "blocked"
         row["reason"]=type(exc).__name__+": "+str(exc)[:1000]
     return row
