@@ -16,7 +16,10 @@ def terminal(states):
             "decision":"accept" if accept else "deny"}
 
 def evaluate(prior,signals):
-    states=tuple((s[0],int(s[1]),int(s[2])) for s in prior)
+    if any(len(s)!=3 or not isinstance(s[0],str) or not s[0] or type(s[1]) is not int or type(s[2]) is not int for s in prior):
+        raise ValueError("invalid prior state")
+    states=tuple(tuple(s) for s in prior)
+    if len({s[0] for s in states})!=len(states): raise ValueError("duplicate latent state")
     if not states or any(s[2]<=0 or s[1] not in (0,1) for s in states):
         raise ValueError("invalid prior")
     obs={k:dict(zip((s[0] for s in states),v["values"])) for k,v in signals.items()}

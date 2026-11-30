@@ -9,6 +9,9 @@ from .integrated import CodingSink,decode_artifact
 from .adaptive import parse_patch
 from .utility import choose,ambiguous
 
+import json
+FROZEN_TASKS={t["id"]:t for t in json.loads("[{\"id\":\"double\",\"spec\":\"Return twice the integer x.\",\"source\":\"def solve(x):\\n    return x\\n\",\"cases\":[[[3],6],[[-2],-4],[[0],0]],\"risk\":\"low\"},{\"id\":\"gap\",\"spec\":\"Return the absolute difference between integers a and b.\",\"source\":\"def solve(a,b):\\n    return a-b\\n\",\"cases\":[[[3,1],2],[[1,3],2],[[0,0],0]],\"risk\":\"low\"},{\"id\":\"threshold\",\"spec\":\"Return True only when score is at least limit and enabled is True.\",\"source\":\"def solve(score,limit,enabled):\\n    return score>=limit\\n\",\"cases\":[[[5,5,true],true],[[9,5,false],false],[[3,5,true],false]],\"risk\":\"high\"},{\"id\":\"increasing\",\"spec\":\"Return the length of the longest contiguous strictly increasing run of integers in xs, or zero for empty.\",\"source\":\"def solve(xs):\\n    return len(xs)\\n\",\"cases\":[[[[]],0],[[[1,2,3,1,2]],3],[[[4,4,4]],1],[[[5,4,3]],1],[[[1,2,1,2,3,4]],4]],\"risk\":\"high\"}]")}
+
 MAX_CALLS=36
 MAX_RESERVED=42624
 TASK_IDS=("double","gap","threshold","increasing")
@@ -96,6 +99,7 @@ def coder_prompt(t,previous=None):
 def policy_proof(ledger,t,trace,cid,patch):
     if t["id"] not in TASK_IDS or t["risk"] not in ("low","high") or ambiguous(t["spec"]):
         raise GateError("invalid task or unresolved specification")
+    if t!=FROZEN_TASKS[t["id"]]: raise GateError("frozen task substitution")
     route=choose(trace,t["risk"],"capability")
     records=[]
     for stage in route:
@@ -113,7 +117,7 @@ def policy_proof(ledger,t,trace,cid,patch):
         try: st=stagnation(t["source"],source_from_output(c["result"]["output"]))
         except GateError: st=None
         if r.get("stagnation")!=st:raise GateError("stagnation mismatch")
-        if r["accepted"]!=(r.get("oracle",{}).get("status")=="accepted"):
+        if r["accepted"]!=(r.get("oracle",{}).get("status")=="accepted") or (r["accepted"] and r["status"]!="accepted"):
             raise GateError("trace acceptance mismatch")
         records.append(c)
     final=trace[route[-1]]
