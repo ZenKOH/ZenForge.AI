@@ -4,6 +4,10 @@
 
 Turn human intent into reviewable, evidence-backed work. ZenForge is a local, model-independent workflow coordinator and portable skill library, inspired by [obra/superpowers](https://github.com/obra/superpowers). It is not an autonomous coding agent or a safety certification system.
 
+## v1.1 — Calibrated Decision Economics & Semantic Identifiability (research)
+
+Finite robust constrained planning, pinned external CLAMBER and HumanEval prospective trials, signed evidence provenance. See [protocol](docs/v1.1-protocol.md). Not production ready.
+
 ## v1.0 — Non-Degenerate Evidence Economics & Justified Execution (research)
 
 Exact finite evidence planning, independent open-loop comparison, semantic challenge and actual signed matched local-model execution. See [frozen protocol](docs/v1.0-protocol.md). Not production ready.
